@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <!--
   GastAr — gastos del hogar, compartidos y con avisos
-  Versión: 1.7.0
-  Fecha: 2026-11-18
+  Versión: 1.7.1
+  Fecha: 2026-11-29
   Changelog:
+    1.7.1 — Muestrario en vivo (muestrario.html): dos celulares del mismo hogar en una pantalla, arriba vos y abajo tu pareja; lo que paga o carga uno aparece al instante en el otro. Usa la vista previa (?demo), no toca Firebase ni las reglas.
     1.7.0 — Se puede mover un solo vencimiento a otra fecha (ej: de noviembre a diciembre): desaparece de Inicio y de los totales del mes y reaparece cuando faltan 31 días o menos. El resto de los meses no cambia.
     1.6.0 — Vencimientos con almanaque: se elige la fecha del primer vencimiento (este mes, el otro o uno pasado) y se repite ese día cada mes. Vale para gastos mensuales y cuotas de deudas.
     1.5.0 — Deudas: la cuota aparece en Inicio y suma a los totales del mes; interés mensual; fecha objetivo (calcula la cuota); deuda total congelada (sin cuota ni interés); avisos push de cuotas.
@@ -1084,7 +1085,7 @@ function recorrido(){
 
 /* ───────── Panel admin oculto (solo botones) ───────── */
 async function abrirAdmin(){
-  const v = hoja('<h3>Admin · hogares</h3><div id="admL" class="mini">Cargando…</div><div class="acc"><button class="btn sec" data-r="x">Cerrar</button></div>');
+  const v = hoja('<h3>Admin · hogares</h3><div id="admL" class="mini">Cargando…</div><div class="acc"><a class="btn sec" href="muestrario.html" style="text-decoration:none;text-align:center">🖥️ Muestrario en vivo</a><button class="btn sec" data-r="x">Cerrar</button></div>');
   const pintar = async () => {
     try {
       const q = await db.collection('hogares').get();

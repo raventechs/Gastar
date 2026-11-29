@@ -7,7 +7,7 @@
   const FV = {serverTimestamp: () => SERVER, delete: () => DEL, arrayUnion: (...a) => ({au: a}), arrayRemove: (...a) => ({ar: a}), increment: n => ({inc: n})};
   const cl = v => { if (v instanceof Ts) return v; if (Array.isArray(v)) return v.map(cl); if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = cl(v[k]); return o; } return v; };
   const store = new Map(), subs = new Set();
-  const notify = () => setTimeout(() => subs.forEach(f => f()), 0);
+  const notify = () => { if (MUESTRA) mGuardar(); setTimeout(() => subs.forEach(f => f()), 0); };
   const val = (old, v) => {
     if (v === SERVER) return Ts.now();
     if (v && v.au) return (Array.isArray(old) ? old : []).concat(v.au.filter(x => !(old || []).includes(x)));
@@ -27,7 +27,37 @@
     const o = mode === 'set' ? {} : cl(old || {});
     for (const k in data) setDeep(o, k, data[k]);
     store.set(path, o);
+    if (MUESTRA) mAvisar(path, o, !old);
   };
+  /* ── MUESTRARIO (pantalla doble): con ?demo&muestra=1&vista=yo|pareja la base de ejemplo se comparte entre
+     las dos pantallas de muestrario.html (localStorage + BroadcastChannel), así lo que carga una aparece en la otra. ── */
+  const _MQ = new URLSearchParams(location.search);
+  const MUESTRA = _MQ.get('muestra') === '1';
+  const MVISTA = _MQ.get('vista') === 'pareja' ? 'pareja' : 'yo';
+  const MKEY = 'gastar_muestra_datos', DIA = new Date().toDateString();
+  let mCanal = null; try { mCanal = new BroadcastChannel(MKEY); } catch (_) {}
+  const mGuardar = () => {
+    try {
+      const datos = JSON.stringify({dia: DIA, store: [...store]}, (k, v) => v instanceof Ts ? {__ts: v.ms} : v);
+      localStorage.setItem(MKEY, datos); if (mCanal) mCanal.postMessage(1);
+    } catch (_) {}
+  };
+  const mLeer = () => {
+    try {
+      const j = JSON.parse(localStorage.getItem(MKEY) || 'null', (k, v) => v && typeof v === 'object' && '__ts' in v ? new Ts(v.__ts) : v);
+      if (!j || j.dia !== DIA || !Array.isArray(j.store)) return false;
+      store.clear(); j.store.forEach(([k, v]) => store.set(k, v)); return true;
+    } catch (_) { return false; }
+  };
+  const mPlata = (m, mon) => (mon === 'USD' ? 'US$ ' : '$ ') + Number(m || 0).toLocaleString('es-AR');
+  function mAvisar(path, o, nuevo){
+    if (parent === window) return;
+    let txt = '';
+    if (/\/pagos\/[^/]+$/.test(path) && nuevo) txt = 'Pagó ' + (o.nombreGasto || 'un gasto') + ' ' + mPlata(o.monto, o.moneda);
+    else if (/\/gastos\/[^/]+$/.test(path) && nuevo) txt = 'Gasto nuevo: ' + (o.nombre || '') + ' ' + mPlata(o.monto, o.moneda);
+    else if (/\/deudas\/[^/]+$/.test(path)) txt = nuevo ? 'Deuda nueva: ' + (o.nombre || '') : 'Deuda actualizada: ' + (o.nombre || '');
+    if (txt) try { parent.postMessage({rtMuestra: true, tipo: 'marca', txt, vista: MVISTA}, location.origin); } catch (_) {}
+  }
   const kids = p => [...store.keys()].filter(k => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).sort();
   const snapDoc = path => { const d = store.get(path); return {exists: !!d, id: path.split('/').pop(), ref: docRef(path), data: () => d ? cl(d) : undefined}; };
   const snapCol = (path, filt) => ({docs: kids(path).map(snapDoc).filter(filt || (() => true)), get size(){ return this.docs.length; }, forEach(f){ this.docs.forEach(f); }});
@@ -85,9 +115,21 @@
   store.set('hogares/hdemo/deudas/d1', {nombre: 'Tarjeta Visa', acreedor: 'Banco', total: 5000000, moneda: 'ARS', modo: 'plan', cuotaMonto: 400000, cuotas: 14, dia: dd, tasa: 0, hasta: '', nota: '', desde: cur, abonos: [], creado: Ts.now()});
   store.set('hogares/hdemo/deudas/d2', {nombre: 'Préstamo tío Carlos', acreedor: 'Carlos', total: 150000, moneda: 'ARS', modo: 'congelada', cuotaMonto: 0, cuotas: 0, dia: 0, tasa: 0, hasta: '', nota: '', desde: cur, abonos: [], creado: Ts.now()});
   store.set('hogares/hdemo/deudas/d3', {nombre: 'Préstamo personal', acreedor: 'Banco', total: 1000000, moneda: 'ARS', modo: 'plan', cuotaMonto: 0, cuotas: 0, dia: 20, tasa: 5, hasta: ym(new Date(hoy.getFullYear(), hoy.getMonth() + 10, 1)), nota: '', desde: cur, abonos: [], creado: Ts.now()});
+  if (MUESTRA) {
+    /* segunda integrante del hogar para la pantalla de abajo */
+    const h = store.get('hogares/hdemo');
+    h.miembros = ['demo', 'pareja']; h.integrantes.pareja = {nombre: 'Caro (demo)', email: 'caro@gastar.app'};
+    h.demoHasta = null;   /* sin cartel de prueba gratis en la demostración */
+    store.set('usuarios/pareja', {hogarId: 'hdemo'});
+    if (!mLeer()) mGuardar();
+    const recargar = () => { if (mLeer()) setTimeout(() => subs.forEach(f => f()), 0); };
+    window.addEventListener('storage', e => { if (e.key === MKEY) recargar(); });
+    if (mCanal) mCanal.onmessage = recargar;
+  }
   /* Login simulado */
-  const user = {uid: 'demo', email: 'rgaraventa@gmail.com', displayName: 'Ruben (demo)'};
-  let cu = null; const ls = new Set();
+  const user = MUESTRA && MVISTA === 'pareja' ? {uid: 'pareja', email: 'caro@gastar.app', displayName: 'Caro (demo)'}
+    : {uid: 'demo', email: 'rgaraventa@gmail.com', displayName: 'Ruben (demo)'};
+  let cu = MUESTRA ? user : null; const ls = new Set();
   const fire = () => ls.forEach(f => setTimeout(() => f(cu), 0));
   const authObj = {get currentUser(){ return cu; },
     onAuthStateChanged: f => { ls.add(f); setTimeout(() => f(cu), 400); return () => ls.delete(f); },
@@ -98,6 +140,7 @@
   const messaging = () => ({}); messaging.isSupported = () => false;
   window.firebase = {initializeApp(){}, auth, firestore, messaging};
   window.addEventListener('DOMContentLoaded', () => {
+    if (MUESTRA) return;   /* en el muestrario el marco ya dice que es una demostración */
     const b = document.createElement('div');
     b.textContent = 'VISTA PREVIA · datos de ejemplo, no se guarda nada';
     b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;font:700 12px system-ui;text-align:center;padding:3px;pointer-events:none';

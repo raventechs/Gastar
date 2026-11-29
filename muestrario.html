@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GastAR · Muestrario en vivo</title>
+<meta name="theme-color" content="#0F766E">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="robots" content="noindex">
+</head><body>
+<style>
+/* ==========================================================================
+   MUESTRARIO RAVENTECHS — pantalla doble en vivo (patrón reutilizable)
+   Para usarlo en otra app: copiar este archivo y cambiar solo el bloque CONFIG.
+   La app tiene que aceptar ?muestra=1&vista=<id> (ver README, "Contrato del muestrario").
+   ========================================================================== */
+:root{--bg:#0a1a19;--card:#10302d;--card2:#153b37;--tx:#e6f4f1;--mut:#8fb5ae;--ac:#FBBF24;--amb:#f59e0b;--red:#ef4444;--bd:#243049;--frame:#05080f}
+[data-theme=light]{--bg:#f3f5f9;--card:#fff;--card2:#eef1f7;--tx:#0f172a;--mut:#64748b;--bd:#dde3ee;--frame:#1e293b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+button{font-family:inherit;cursor:pointer}
+.app{display:flex;flex-direction:column;height:100%;height:100dvh}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));flex:none}
+.logo{font-weight:800;font-size:19px;letter-spacing:.5px;white-space:nowrap}.logo span{color:var(--ac)}
+.badge{font-size:11px;background:var(--card2);border:1px solid var(--bd);border-radius:20px;padding:3px 9px;color:var(--mut);margin-left:8px;white-space:nowrap}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--red);margin-left:8px;letter-spacing:.6px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--red);animation:lat 1.4s infinite}
+@keyframes lat{50%{opacity:.25}}
+.acts{display:flex;gap:6px}
+.ib{background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:12px;min-width:40px;height:40px;font-size:17px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;font-weight:600}
+.ib .t{font-size:13px}
+.hint{flex:none;margin:0 12px 8px;background:var(--card2);border:1px dashed var(--bd);border-radius:14px;padding:8px 12px;font-size:13px;color:var(--mut);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hint b{color:var(--tx)}.hint button{background:none;border:0;color:var(--mut);font-size:18px}
+/* ---- escenario ---- */
+.stage{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:0 10px calc(10px + env(safe-area-inset-bottom))}
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--bd);border-radius:18px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:flex .35s ease,box-shadow .3s,border-color .3s}
+.pane.flash{border-color:var(--ac);box-shadow:0 0 0 3px rgba(251,191,36,.35),0 8px 24px rgba(251,191,36,.25)}
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:var(--card2);border:0;border-bottom:1px solid var(--bd);color:var(--tx);text-align:left;width:100%}
+.bar .ti{font-weight:800;font-size:15px;white-space:nowrap}.bar .su{font-size:12px;color:var(--mut);margin-left:6px;white-space:nowrap}
+@media (max-width:380px){.bar .su{display:none}}
+.bar .lt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .mx{font-size:12px;color:var(--mut);border:1px solid var(--bd);border-radius:10px;padding:4px 9px;white-space:nowrap;background:var(--card)}
+.upd{font-size:11px;font-weight:800;color:#03230f;background:var(--ac);border-radius:10px;padding:3px 8px;opacity:0;transition:opacity .3s;white-space:nowrap}
+.pane.flash .upd{opacity:1}
+.scr{flex:1;min-height:0;position:relative;background:var(--bg)}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+/* maximizado */
+.stage.max .pane{flex:0 0 auto}
+.stage.max .pane.on{flex:1}
+.stage.max .pane:not(.on) .scr{display:none}
+/* feed de eventos */
+#feed{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:30px;font-weight:700;font-size:14px;z-index:40;opacity:0;pointer-events:none;transition:.3s;max-width:92%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#feed.show{opacity:1;transform:translateX(-50%)}
+/* el botón para volver a las dos queda bien visible en verde */
+.stage.max .pane.on .mx{background:var(--ac);border-color:var(--ac);color:#03230f;font-weight:800;font-size:13px;padding:6px 12px;box-shadow:0 6px 18px rgba(251,191,36,.3)}
+/* ---- desktop / tablet horizontal: lado a lado, marco de teléfono ---- */
+@media (min-width:900px) and (min-height:560px){
+  .stage{flex-direction:row;justify-content:center;align-items:center;gap:36px;padding:6px 24px 24px}
+  .pane{flex:0 0 auto;width:min(400px,42vw);height:100%;max-height:860px;border-radius:44px;border:10px solid var(--frame);background:var(--frame);box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  .pane.flash{border-color:var(--frame);box-shadow:0 0 0 4px var(--ac),0 24px 60px rgba(251,191,36,.3)}
+  .bar{border-radius:34px 34px 0 0;padding:12px 18px}
+  .scr{border-radius:0 0 34px 34px;overflow:hidden}
+  .stage.max .pane{flex:0 0 auto;height:100%}
+  .stage.max .pane:not(.on){width:240px;height:auto;align-self:center;border-radius:22px;border-width:6px}
+  .stage.max .pane:not(.on) .bar{border-radius:16px}
+  .stage.max .pane.on{flex:0 0 auto;width:min(560px,60vw)}
+  .stage.max .pane:not(.on) .su,.stage.max .pane:not(.on) .upd{display:none}
+  .stage>section.pane:first-of-type{order:3}.stage>section.pane:last-of-type{order:1}
+  .arrow{order:2;display:flex!important}
+}
+.arrow{display:none;flex-direction:column;align-items:center;gap:6px;color:var(--mut);font-size:12px;font-weight:700;text-align:center;max-width:110px}
+.arrow b{font-size:30px;color:var(--ac);animation:mv 1.6s infinite ease-in-out}
+@keyframes mv{50%{transform:translateX(8px)}}
+.stage.max .arrow{display:none!important}
+@media (max-width:899px),(max-height:559px){#feed{bottom:auto;top:calc(62px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-20px)}#feed.show{transform:translateX(-50%)}}
+@media (max-width:520px){.ib .t,.live b,#fsBtn{display:none}.logo{font-size:17px}.badge{margin-left:6px}.live{margin-left:6px}.ib{min-width:38px;height:38px}}
+</style>
+
+<div class="app">
+  <header>
+    <div style="display:flex;align-items:center;min-width:0"><div class="logo" id="logo"></div><span class="badge">Muestrario</span><span class="live"><i></i><b>EN VIVO</b></span></div>
+    <div class="acts">
+      <button class="ib" onclick="reiniciar()" title="Reiniciar la demostración">↺<span class="t">Reiniciar</span></button>
+      <button class="ib" onclick="pantallaCompleta()" title="Pantalla completa" id="fsBtn">⛶</button>
+      <button class="ib" onclick="toggleTema()" id="temaBtn" title="Tema">🌙</button>
+      <a class="ib" id="salir" title="Volver a la app">✕</a>
+    </div>
+  </header>
+  <div class="hint" id="hint"><span id="hintTx"></span><button onclick="cerrarHint()" aria-label="Cerrar">×</button></div>
+  <div class="stage" id="stage"></div>
+  <div id="feed"></div>
+</div>
+
+<script>
+'use strict';
+/* ====== CONFIG (lo único que cambia de app en app) ====== */
+const CONFIG={
+  logo:'Gast<span>AR</span>',
+  app:'./',                         /* ruta de la app (mismo dominio); abre la vista previa con ?demo */
+  clave:'gastar_muestra',           /* prefijo de localStorage que usa la app en modo muestra */
+  ayuda:'Abajo, como <b>tu pareja</b>, marcá un vencimiento como pagado o cargá un gasto nuevo, y mirá cómo se actualiza al instante tu pantalla de arriba.',
+  flecha:'Lo que paga tu pareja lo ves vos',
+  vistas:[ /* la primera va ARRIBA en celular */
+    {id:'yo',ico:'🙋',titulo:'Vos',sub:'Tu celular',ve:'ya lo ves en tu celular'},
+    {id:'pareja',ico:'💑',titulo:'Tu pareja',sub:'Su celular, mismo hogar',ve:'ya lo ve tu pareja'}
+  ]
+};
+
+/* ====== ESTADO ====== */
+const $=s=>document.querySelector(s);
+const LS={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}},set:(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}}};
+let tema=LS.get(CONFIG.clave+'_tema')||'dark',max=null,flashT={};
+
+/* ====== ARMADO ====== */
+$('#logo').innerHTML=CONFIG.logo;$('#hintTx').innerHTML=CONFIG.ayuda;$('#salir').href='./';
+if(LS.get(CONFIG.clave+'_hint')==='no')$('#hint').style.display='none';
+function src(v){return CONFIG.app+'?demo&muestra=1&vista='+encodeURIComponent(v.id)+'&tema='+tema;}
+function armar(){
+  const vs=CONFIG.vistas;
+  $('#stage').innerHTML=vs.map((v,i)=>`${i===1?`<div class="arrow"><b>→</b>${CONFIG.flecha}</div>`:''}
+  <section class="pane p-${v.id}" id="p_${v.id}">
+    <button class="bar" onclick="toggleMax('${v.id}')" aria-label="Maximizar ${v.titulo}">
+      <span class="lt"><span class="ti">${v.ico} ${v.titulo}</span><span class="su">${v.sub}</span></span>
+      <span style="display:flex;gap:6px;align-items:center"><span class="upd">↻ Actualizado</span><span class="mx">⤢ Ampliar</span></span>
+    </button>
+    <div class="scr"><iframe id="f_${v.id}" title="${v.titulo}" src="${i===0?src(v):'about:blank'}" allow="fullscreen"></iframe></div>
+  </section>`).join('');
+}
+
+/* ====== MAXIMIZAR / VER LAS DOS ====== */
+function toggleMax(id){if(max===id)return verDos();max=id;pintarMax();}
+function verDos(){max=null;pintarMax();}
+function pintarMax(){
+  $('#stage').classList.toggle('max',!!max);
+  CONFIG.vistas.forEach(v=>{const p=$('#p_'+v.id);p.classList.toggle('on',max===v.id);
+    p.querySelector('.mx').textContent=max===v.id?'⧉ Ver las dos':max?'⤢ Abrir':'⤢ Ampliar';});
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&max)verDos();});
+
+/* ====== EN VIVO: avisos que mandan las vistas ====== */
+window.addEventListener('message',ev=>{
+  if(ev.origin!==location.origin||!ev.data||ev.data.rtMuestra!==true)return; /* solo nuestras propias vistas */
+  const d=ev.data;
+  CONFIG.vistas.filter(v=>v.id!==d.vista).forEach(v=>flash(v.id));
+  const otra=CONFIG.vistas.find(v=>v.id!==d.vista)||{};
+  if(d.tipo==='marca'&&d.txt)feed('⚡ '+d.txt+' · '+(otra.ve||'ya lo ve el '+(otra.titulo||'otro').toLowerCase()));
+});
+function flash(id){const p=$('#p_'+id);if(!p)return;p.classList.add('flash');clearTimeout(flashT[id]);flashT[id]=setTimeout(()=>p.classList.remove('flash'),1800);}
+function feed(t){const f=$('#feed');f.textContent=t;f.classList.add('show');clearTimeout(feed.t);feed.t=setTimeout(()=>f.classList.remove('show'),3200);}
+
+/* ====== ACCIONES ====== */
+function reiniciar(){
+  try{Object.keys(localStorage).filter(k=>k.startsWith(CONFIG.clave)&&!k.endsWith('_tema')&&!k.endsWith('_hint')).forEach(k=>localStorage.removeItem(k));}catch(e){}
+  verDos();
+  /* primero una vista (siembra los datos), después la otra (los lee) */
+  const [a,...r]=CONFIG.vistas;$('#f_'+a.id).src=src(a);
+  setTimeout(()=>r.forEach(v=>{$('#f_'+v.id).src=src(v);}),900);
+  feed('↺ Demostración reiniciada');
+}
+function toggleTema(){tema=tema==='dark'?'light':'dark';LS.set(CONFIG.clave+'_tema',tema);aplicarTema();
+  CONFIG.vistas.forEach(v=>{const f=$('#f_'+v.id);try{f.contentWindow.postMessage({fichar:'shell',tema},location.origin);}catch(e){}});}
+function aplicarTema(){document.documentElement.setAttribute('data-theme',tema);$('#temaBtn').textContent=tema==='dark'?'🌙':'☀️';
+  document.querySelector('meta[name=theme-color]').content=tema==='dark'?'#0b1220':'#f3f5f9';}
+function pantallaCompleta(){const d=document;
+  if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen).call(d);
+  else{const e=d.documentElement;(e.requestFullscreen||e.webkitRequestFullscreen||function(){}).call(e);}}
+function cerrarHint(){$('#hint').style.display='none';LS.set(CONFIG.clave+'_hint','no');}
+
+aplicarTema();armar();
+/* la primera vista siembra los datos de demo; la segunda arranca un instante después para leerlos */
+setTimeout(()=>CONFIG.vistas.slice(1).forEach(v=>{$('#f_'+v.id).src=src(v);}),600);
+</script>
+</body></html>
